@@ -3,6 +3,7 @@ on first use). Every key is optional."""
 
 from __future__ import annotations
 
+import os
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -16,8 +17,10 @@ DEFAULT_TOML = """\
 # Where the local cache lives (SQLite).
 db_path = "~/.garmin-stats-skills/garmin.db"
 
-# How far back to keep history. Older days are backfilled gradually,
-# backfill_per_run days per sync, to stay clear of Garmin's rate limits.
+# How far back to keep history, up to 5 years (1826). Older days are
+# backfilled gradually, backfill_per_run days per sync, to stay clear of
+# Garmin's rate limits. Raise it with: garmin-stats history 5y
+# Lowering it deletes the older days from this Mac.
 history_days = 365
 backfill_per_run = 14
 
@@ -104,4 +107,8 @@ def set_value(key: str, value: int | float | bool | str) -> None:
         text = pattern.sub(f"{key} = {lit}", text)
     else:
         text += f"\n{key} = {lit}\n"
-    f.write_text(text)
+    # Swap in one step: a sync reading a half-written file would fall back to
+    # the default history_days and prune older data.
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(text)
+    os.replace(tmp, f)

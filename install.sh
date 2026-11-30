@@ -65,7 +65,7 @@ Here's what will happen:
 
   1. Install a small helper program (in your user folder; no admin password)
   2. Sign in to Garmin, in a normal Mac window
-  3. Choose how many days of history to import: 30, 60 or 90
+  3. Choose how much history you want, from 30 days to 5 years
   4. Import everything Garmin keeps, slowly, so Garmin doesn't block you
   5. Create the plugin file you add to Claude
 
@@ -187,7 +187,7 @@ say "  curl -fsSL https://raw.githubusercontent.com/$REPO/main/uninstall.sh | ba
 [ "$GUI" = 1 ] || exit 0
 open -R "$ZIP" 2>/dev/null || true
 if [ "$SIGNED_IN" = 1 ]; then
-    MSG="Garmin Stats is installed and your data is imported.
+    MSG="Garmin Stats is installed. If there's more history to fetch, it arrives in the background.
 
 One last step, in the Claude app:
   1. Settings → Plugins

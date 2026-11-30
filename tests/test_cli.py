@@ -20,7 +20,7 @@ def test_setup_signs_in_asks_days_schedules_then_imports(monkeypatch):
 
     monkeypatch.setattr(mac, "is_mac", lambda: True)
     monkeypatch.setattr(mac, "ask", lambda prompt, hidden=False: "pw" if hidden else "a@b.c")
-    monkeypatch.setattr(mac, "choose", lambda prompt, buttons, default: "60 days")
+    monkeypatch.setattr(mac, "choose_list", lambda prompt, items, default: "60 days")
     monkeypatch.setattr(client, "login", _fake_login(calls))
     monkeypatch.setattr(sync, "run", fake_run)
     monkeypatch.setattr(schedule, "install", lambda mins: calls.append(("schedule", mins)))
@@ -96,6 +96,52 @@ def test_setup_skips_import_when_data_exists(monkeypatch):
     sync.run(config.load(), garmin=FakeGarmin(), today=date.today(), days=2)
     monkeypatch.setattr(mac, "is_mac", lambda: True)
     monkeypatch.setattr(sync, "run", lambda *a, **k: calls.append("sync"))
-    monkeypatch.setattr(mac, "choose", lambda *a, **k: calls.append("asked"))
+    monkeypatch.setattr(mac, "choose_list", lambda *a, **k: calls.append("asked"))
     assert cli.main(["setup"]) == 0
     assert calls == []  # no question, no re-import
+
+
+def _signed_in(monkeypatch, ran):
+    paths.token_dir().mkdir(parents=True, exist_ok=True)
+    paths.token_file().write_text("{}")
+    monkeypatch.setattr(mac, "is_mac", lambda: True)
+
+    def fake_run(cfg, days=None, **k):
+        ran.append(days)
+        return {"ok": True, "refreshed": days, "backfilled": 0, "activities": 0}
+
+    monkeypatch.setattr(sync, "run", fake_run)
+
+
+def test_years_import_30_days_now_and_leave_the_rest(monkeypatch, capsys):
+    ran = []
+    _signed_in(monkeypatch, ran)
+    monkeypatch.setattr(mac, "choose_list", lambda prompt, items, default: "5 years")
+    assert cli.main(["setup"]) == 0
+    assert ran == [30] and config.load().history_days == 1826
+    assert "in the background" in capsys.readouterr().out
+
+
+def test_reimport_never_shrinks_history(monkeypatch):
+    from datetime import date
+
+    from fakes import FakeGarmin
+
+    config.set_value("history_days", 730)
+    sync.run(config.load(), garmin=FakeGarmin(), today=date.today(), days=1)
+    ran = []
+    _signed_in(monkeypatch, ran)
+    assert cli.main(["setup", "--reimport", "--days", "30"]) == 0
+    assert ran == [30] and config.load().history_days == 730
+
+
+def test_history_command_extends_but_wont_delete_by_accident(capsys):
+    config.set_value("history_days", 90)
+    assert cli.main(["history", "5", "years"]) == 0
+    assert config.load().history_days == 1826
+    assert cli.main(["history", "30d"]) == 1
+    assert "--delete-older" in capsys.readouterr().err
+    assert config.load().history_days == 1826
+    assert cli.main(["history", "6y"]) == 2
+    assert cli.main(["history", "30d", "--delete-older"]) == 0
+    assert config.load().history_days == 30

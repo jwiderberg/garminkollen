@@ -4,10 +4,11 @@ Each run (hourly via launchd):
   1. refreshes the last `refresh_days` days (Garmin revises recent days),
   2. backfills up to `backfill_per_run` missing older days, newest first,
      until `history_days` of history exist,
-  3. pulls activities, weigh-ins and blood pressure for those spans,
+  3. pulls activities, weigh-ins and blood pressure for those spans (for
+     older days, before the days themselves: a saved day counts as done),
   4. prunes anything older than `history_days`.
 Every Garmin request is spaced `request_delay_seconds` apart (plus random
-jitter), so even a 90-day import looks like a person browsing, not a
+jitter), so even a 5-year import looks like a person browsing, not a
 scraper. If Garmin still pushes back, a patient run (the first import)
 waits 1, 3, then 5 minutes; an hourly run just stops and the next one picks
 up where it left off. Only one sync runs at a time (file lock).
@@ -66,17 +67,37 @@ def _now() -> str:
     return datetime.now().isoformat(timespec="seconds")
 
 
-def _try(fn: Callable[[], Any]) -> Any:
+def _is_outage(e: BaseException | None) -> bool:
+    """True if a network failure is anywhere in the error's cause chain (as
+    opposed to Garmin answering "no data" or "not supported")."""
+    while e is not None:
+        if isinstance(e, (ConnectionError, TimeoutError)) or type(e).__name__ in (
+            "ConnectionError",  # requests / curl_cffi have their own
+            "ConnectTimeout",
+            "ReadTimeout",
+            "Timeout",
+        ):
+            return True
+        e = e.__cause__ or e.__context__
+    return False
+
+
+def _try(fn: Callable[[], Any], essential: bool = False) -> Any:
     """One endpoint failing (feature unsupported on this watch) shouldn't
-    sink the day; rate limits and auth problems still propagate."""
+    sink the day; rate limits and auth problems still propagate. So does a
+    lost connection on an `essential` call: otherwise we'd save a blank."""
     try:
         return fn()
-    except (client.RateLimited, client.NotLoggedIn):
+    except (client.RateLimited, client.NotLoggedIn, client.Unreachable):
         raise
     except Exception as e:
         name = type(e).__name__
         if "TooManyRequests" in name or "Authentication" in name:
             raise
+        if essential and _is_outage(e):
+            raise client.Unreachable(
+                "Couldn't reach Garmin. The next hourly sync will carry on from here."
+            ) from e
         return None
 
 
@@ -102,18 +123,18 @@ def calls_per_day(cfg: Config) -> int:
     return CORE_CALLS_PER_DAY + (len(FULL_DAY) if cfg.detail == "full" else 0)
 
 
+def missing_days(conn, cfg: Config, today: date) -> list[date]:
+    """Days still to backfill, newest first."""
+    have = {r[0] for r in conn.execute("SELECT date FROM daily")}
+    ages = range(cfg.refresh_days, cfg.history_days)
+    days = (today - timedelta(days=i) for i in ages)
+    return [d for d in days if d.isoformat() not in have]
+
+
 def plan(conn, cfg: Config, today: date) -> tuple[list[date], list[date]]:
     """(refresh_days, backfill_days) for this run."""
     refresh = [today - timedelta(days=i) for i in range(cfg.refresh_days)]
-    have = {r[0] for r in conn.execute("SELECT date FROM daily")}
-    oldest = today - timedelta(days=cfg.history_days - 1)
-    backfill: list[date] = []
-    d = today - timedelta(days=cfg.refresh_days)
-    while d >= oldest and len(backfill) < cfg.backfill_per_run:
-        if d.isoformat() not in have:
-            backfill.append(d)
-        d -= timedelta(days=1)
-    return refresh, backfill
+    return refresh, missing_days(conn, cfg, today)[: cfg.backfill_per_run]
 
 
 def day_row(g: Any, day: date, conn, store_raw: bool, full: bool = False) -> dict[str, Any]:
@@ -121,11 +142,11 @@ def day_row(g: Any, day: date, conn, store_raw: bool, full: bool = False) -> dic
     if full and store_raw:
         for kind, method in FULL_DAY:
             db.put_raw(conn, iso, kind, _try(lambda m=method: getattr(g, m)(iso)))
-    stats = _try(lambda: g.get_stats(iso))
-    sleep = _try(lambda: g.get_sleep_data(iso))
-    hrv = _try(lambda: g.get_hrv_data(iso))
-    ts = _try(lambda: g.get_training_status(iso))
-    ready = _try(lambda: g.get_training_readiness(iso))
+    stats = _try(lambda: g.get_stats(iso), essential=True)
+    sleep = _try(lambda: g.get_sleep_data(iso), essential=True)
+    hrv = _try(lambda: g.get_hrv_data(iso), essential=True)
+    ts = _try(lambda: g.get_training_status(iso), essential=True)
+    ready = _try(lambda: g.get_training_readiness(iso), essential=True)
     if store_raw:
         for kind, payload in (
             ("stats", stats),
@@ -187,25 +208,30 @@ def activity_detail(g: Any, conn, activity_id: str, day: str, cfg: Config) -> No
         "SELECT 1 FROM raw WHERE kind = ?", (f"activity_detail:{activity_id}",)
     ).fetchone():
         return  # already have it; activities don't change
-    for kind, method in (
-        ("activity_detail", "get_activity"),
-        ("activity_splits", "get_activity_splits"),
-        ("activity_hr_zones", "get_activity_hr_in_timezones"),
-        ("activity_weather", "get_activity_weather"),
-    ):
-        db.put_raw(
-            conn, day, f"{kind}:{activity_id}", _try(lambda m=method: getattr(g, m)(activity_id))
+    # Fetch everything before saving anything, so a workout cut off halfway
+    # isn't mistaken for a finished one.
+    payloads = [
+        (kind, _try(lambda m=method: getattr(g, m)(activity_id), essential=True))
+        for kind, method in (
+            ("activity_detail", "get_activity"),
+            ("activity_splits", "get_activity_splits"),
+            ("activity_hr_zones", "get_activity_hr_in_timezones"),
+            ("activity_weather", "get_activity_weather"),
         )
+    ]
     if cfg.download_fit:
         from garminconnect import Garmin
 
         data = _try(
-            lambda: g.download_activity(activity_id, dl_fmt=Garmin.ActivityDownloadFormat.ORIGINAL)
+            lambda: g.download_activity(activity_id, dl_fmt=Garmin.ActivityDownloadFormat.ORIGINAL),
+            essential=True,
         )
         if data:
             folder = paths.home() / "activities"
             folder.mkdir(parents=True, exist_ok=True)
             (folder / f"{day}_{activity_id}.zip").write_bytes(data)
+    for kind, payload in payloads:
+        db.put_raw(conn, day, f"{kind}:{activity_id}", payload)
     conn.commit()
 
 
@@ -240,7 +266,7 @@ def snapshots(g: Any, conn, today: date) -> None:
 def spans(g: Any, conn, start: date, end: date, store_raw: bool, cfg: Config | None = None) -> int:
     """Activities, weigh-ins and BP for [start, end]. Returns activity count."""
     s, e = start.isoformat(), end.isoformat()
-    acts = _try(lambda: g.get_activities_by_date(s, e)) or []
+    acts = _try(lambda: g.get_activities_by_date(s, e), essential=True) or []
     for a in acts:
         row = summarize.activity(a)
         if row["activity_id"] is None:
@@ -254,19 +280,19 @@ def spans(g: Any, conn, start: date, end: date, store_raw: bool, cfg: Config | N
             db.put_raw(conn, row["date"], f"activity:{row['activity_id']}", a)
             if cfg is not None and cfg.detail == "full":
                 activity_detail(g, conn, row["activity_id"], row["date"], cfg)
-    for w in summarize.weigh_ins(_try(lambda: g.get_body_composition(s, e))):
+    for w in summarize.weigh_ins(_try(lambda: g.get_body_composition(s, e), essential=True)):
         if w["date"] and w["weight_kg"] is not None:
             db.upsert(conn, "weigh_ins", w)
-    for b in summarize.blood_pressure(_try(lambda: g.get_blood_pressure(s, e))):
+    for b in summarize.blood_pressure(_try(lambda: g.get_blood_pressure(s, e), essential=True)):
         if b["measured_local"]:
             db.upsert(conn, "blood_pressure", b)
     return len(acts)
 
 
-def _fetch_day(g: Any, d: date, conn, cfg: Config, patient: bool, progress: Progress) -> dict:
+def _patiently(fn: Callable[[], Any], patient: bool, progress: Progress) -> Any:
     for attempt in range(len(BACKOFF_S) + 1):
         try:
-            return day_row(g, d, conn, cfg.store_raw, full=cfg.detail == "full")
+            return fn()
         except client.RateLimited:
             if not patient or attempt == len(BACKOFF_S):
                 raise
@@ -309,21 +335,31 @@ def run(
         g = Throttled(garmin or client.session_client(), cfg.request_delay_seconds, progress)
         progress("plan", days=len(refresh) + len(backfill), per_day=calls_per_day(cfg))
         todo = refresh + backfill
+        # The last 31 days of workouts are re-checked every run (below). Older
+        # ones are fetched once, a chunk at a time, before their days are saved.
+        recent_start = today - timedelta(days=max(30, cfg.refresh_days - 1))
+        older = [d for d in todo if d < recent_start]
+        chunks = {c[0]: c for c in (older[i : i + 28] for i in range(0, len(older), 28))}
+        full = cfg.detail == "full"
         for i, d in enumerate(todo, 1):
             progress("day_start", i=i, n=len(todo), date=d.isoformat())
-            row = _fetch_day(g, d, conn, cfg, patient, progress)
+            if chunk := chunks.get(d):
+                report["activities"] += _patiently(
+                    lambda c=chunk: spans(g, conn, min(c), max(c), cfg.store_raw, cfg),
+                    patient,
+                    progress,
+                )
+            row = _patiently(
+                lambda day=d: day_row(g, day, conn, cfg.store_raw, full=full), patient, progress
+            )
             db.upsert(conn, "daily", row)
             conn.commit()
             report["refreshed" if d in refresh else "backfilled"] += 1
             progress("day", i=i, n=len(todo), date=d.isoformat(), row=row)
         progress("extras")
-        recent_start = min(min(refresh), today - timedelta(days=30))
-        report["activities"] += spans(g, conn, recent_start, today, cfg.store_raw, cfg)
-        if backfill:
-            report["activities"] += spans(g, conn, min(backfill), max(backfill), cfg.store_raw, cfg)
-        if days and min(todo) < recent_start:  # a forced long import: older workouts too
-            older_end = recent_start - timedelta(days=1)
-            report["activities"] += spans(g, conn, min(todo), older_end, cfg.store_raw, cfg)
+        report["activities"] += _patiently(
+            lambda: spans(g, conn, recent_start, today, cfg.store_raw, cfg), patient, progress
+        )
         if cfg.detail == "full" and cfg.store_raw:
             snapshots(g, conn, today)
         conn.commit()
@@ -334,7 +370,7 @@ def run(
         for f in (paths.home() / "activities").glob("*.zip"):
             if f.name[:10] < cutoff:
                 f.unlink(missing_ok=True)
-    except (client.NotLoggedIn, client.RateLimited) as e:
+    except (client.NotLoggedIn, client.RateLimited, client.Unreachable) as e:
         report |= {"ok": False, "message": str(e)}
     except KeyboardInterrupt:
         report |= {"ok": False, "message": "stopped", "interrupted": True}

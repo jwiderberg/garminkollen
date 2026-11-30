@@ -3,7 +3,8 @@
 Reads the local SQLite cache that the hourly background sync keeps fresh,
 so answers are instant and never touch Garmin's rate limits. Two tools do
 reach Garmin, on request: garmin_sync_now (refresh recent days) and
-garmin_connect (sign in again via native macOS dialogs).
+garmin_connect (sign in again via native macOS dialogs). garmin_set_history
+only changes a local setting; the hourly sync then fetches the older days.
 """
 
 from __future__ import annotations
@@ -11,14 +12,18 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import time
 from datetime import date
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
 
-from garmin_stats import client, config, db, mac, paths, schedule, sync
+from garmin_stats import client, config, db, history, mac, paths, schedule, sync
 
 MAX_ROWS = 2000
+MAX_CHARS = 60_000  # keep one answer from swamping the conversation
+MAX_SECONDS = 20.0
+MAX_VALUE_BYTES = 10_000_000
 _WRITE = re.compile(
     r"\b(insert|update|delete|replace|drop|alter|create|attach|detach|pragma|vacuum|reindex)\b",
     re.IGNORECASE,
@@ -64,6 +69,7 @@ def garmin_status() -> dict[str, Any]:
         if schedule.is_installed()
         else "off",
         "history_days_target": cfg.history_days,
+        "history": history.progress(cfg),
         "coverage": cov,
         "schema": schema,
     }
@@ -73,21 +79,42 @@ def garmin_status() -> dict[str, Any]:
 def garmin_query(sql: str) -> dict[str, Any]:
     """Run a read-only SQL SELECT against the local Garmin cache (SQLite).
     Tables: daily (one row per day), activities, weigh_ins, blood_pressure, raw.
-    Returns up to 2000 rows as {columns, rows}. See garmin_status for columns."""
+    Returns {columns, rows, truncated}, up to 2000 rows or about 60,000
+    characters, whichever comes first, and stops after 20 seconds. Over months
+    or years, group by week or month. Never select raw.payload itself: use
+    json_extract. See garmin_status for columns."""
     if not re.match(r"^\s*(select|with)\b", sql, re.IGNORECASE) or _WRITE.search(sql):
         raise ValueError("Only read-only SELECT / WITH queries are allowed.")
     conn = _conn()
+    conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, MAX_VALUE_BYTES)
+    deadline = time.monotonic() + MAX_SECONDS
+    conn.set_progress_handler(lambda: int(time.monotonic() > deadline), 10_000)
+    rows: list[list[Any]] = []
+    size, truncated = 0, False
     try:
         cur = conn.execute(sql)
         cols = [d[0] for d in cur.description or []]
-        rows = cur.fetchmany(MAX_ROWS + 1)
+        for r in cur:
+            size += sum(len(str(v)) + 2 for v in r)
+            if len(rows) >= MAX_ROWS or size > MAX_CHARS:
+                truncated = True
+                break
+            rows.append(list(r))
+    except sqlite3.OperationalError as e:
+        if "interrupted" in str(e):
+            raise ValueError(
+                f"Stopped after {MAX_SECONDS:g} seconds. Narrow the dates or the raw kind."
+            ) from e
+        raise
     finally:
         conn.close()
-    return {
-        "columns": cols,
-        "rows": [list(r) for r in rows[:MAX_ROWS]],
-        "truncated": len(rows) > MAX_ROWS,
-    }
+    out: dict[str, Any] = {"columns": cols, "rows": rows, "truncated": truncated}
+    if truncated:
+        out["hint"] = (
+            "Result cut short, so don't total or average these rows. Select fewer columns, "
+            "group by week or month, or use json_extract instead of raw.payload."
+        )
+    return out
 
 
 @mcp.tool()
@@ -125,6 +152,19 @@ def garmin_sync_now(days: int = 2) -> dict[str, Any]:
     about today and the last sync is old. The watch must have synced to the
     Garmin Connect phone app first."""
     return sync.run(config.load(), days=max(1, min(int(days), 31)))
+
+
+@mcp.tool()
+def garmin_set_history(period: str) -> dict[str, Any]:
+    """Keep more Garmin history: e.g. "1 year", "5 years" (the maximum). Only
+    when the user asks. It returns at once; the hourly background sync then
+    fetches the older days, newest first, over hours or days. It can't reduce
+    history, because that deletes data. Check garmin_status.history for progress."""
+    result = history.extend(history.parse(period))
+    result["background_sync_on"] = schedule.is_installed()
+    if not result["changed"]:
+        result["note"] = "Already keeping at least that much; nothing changed."
+    return result
 
 
 @mcp.tool()

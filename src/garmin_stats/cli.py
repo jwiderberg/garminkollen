@@ -4,6 +4,7 @@
     garmin-stats setup             sign in, first sync, start hourly sync
     garmin-stats login [--terminal]  sign in (macOS dialogs by default)
     garmin-stats sync [--days N]   sync now
+    garmin-stats history [5y]      show or extend how much history to keep
     garmin-stats status            sign-in + cache summary
     garmin-stats schedule [--off]  start/stop the background sync
     garmin-stats plugin-zip [--reveal]  build "Garmin-Stats.zip" for Cowork
@@ -18,7 +19,7 @@ import getpass
 import sys
 from datetime import date
 
-from garmin_stats import __version__, client, config, mac, paths, schedule, sync
+from garmin_stats import __version__, client, config, history, mac, paths, schedule, sync
 
 
 def _terminal_prompt(label: str, hidden: bool = False) -> str:
@@ -58,29 +59,39 @@ def do_login(terminal: bool, force: bool = True) -> bool:
     return True
 
 
-IMPORT_CHOICES = (30, 60, 90)
-
-
-def _minutes(days: int, cfg: config.Config) -> int:
-    per_request = cfg.request_delay_seconds * 1.25 + 0.35  # pacing + Garmin's response time
-    return max(1, round(days * sync.calls_per_day(cfg) * per_request / 60))
-
-
 def _ask_days(terminal: bool) -> int:
     cfg = config.load()
-    est = ", ".join(f"{n} days ≈ {_minutes(n, cfg)} min" for n in IMPORT_CHOICES)
+    first = history.FOREGROUND_FIRST
+    hours = history.background_hours(history.MAX_DAYS - first, cfg)
+    slow = f"about {round(hours / 24)} days with your Mac awake" if hours else "off in settings"
     prompt = (
-        "How much of your Garmin history should I import now?\n\n"
-        f"It downloads everything Garmin keeps, slowly on purpose so Garmin doesn't "
-        f"block you: {est}.\n\n"
-        "You can close Terminal any time: the rest carries on in the background."
+        "How much of your Garmin history do you want?\n\n"
+        "It downloads everything Garmin still has, slowly on purpose so Garmin doesn't "
+        f"block you: 30 days ≈ {history.minutes(30, cfg)} min, "
+        f"90 days ≈ {history.minutes(90, cfg)} min.\n\n"
+        f"For a year or more, the last {first} days come first and the rest arrives "
+        f"in the background (5 years: {slow}, roughly 0.5 GB).\n\n"
+        "You can close Terminal any time."
     )
     if mac.is_mac() and not terminal:
-        picked = mac.choose(prompt, [f"{n} days" for n in IMPORT_CHOICES], "30 days")
-        return int(picked.split()[0])
+        return history.CHOICES[mac.choose_list(prompt, list(history.CHOICES), "30 days")]
     print(prompt)
-    raw = _terminal_prompt("Days to import [30/60/90, default 30]: ")
-    return int(raw) if raw in {str(n) for n in IMPORT_CHOICES} else 30
+    while True:
+        raw = _terminal_prompt("How much? [e.g. 90 days, 2 years, 5 years; default 30 days]: ")
+        try:
+            return history.parse(raw or "30")
+        except ValueError as e:
+            print(e)
+
+
+def _print_background(p: dict) -> None:
+    left, hours = p["days_still_to_import"], p["awake_hours_left"]
+    if not left:
+        print("✓ All of it is imported.")
+    elif hours is None:
+        print(f"! {left} days to go, but backfill_per_run is 0, so they won't be imported.")
+    else:
+        print(f"  {left} days to go: about {hours} hours with this Mac awake, in the background.")
 
 
 def _existing_days(cfg: config.Config) -> tuple[int, str | None, str | None]:
@@ -114,6 +125,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     if n and not args.reimport:
         print(f"✓ You already have {n} days saved ({lo} → {hi}). Skipping the first import;")
         print("  the hourly sync keeps it fresh. (garmin-stats setup --reimport to redo it.)")
+        print("  Want more? Ask Claude for up to 5 years, or run: garmin-stats history 5y")
         if mac.is_mac():
             schedule.install(cfg.sync_interval_minutes)
         return 0
@@ -123,9 +135,12 @@ def cmd_setup(args: argparse.Namespace) -> int:
         days = args.days or _ask_days(args.terminal)
     except mac.Cancelled:
         days = 30
-    config.set_value("history_days", days)
+    # A re-import must never shrink (and so delete) history you already have.
+    keep = max(days, cfg.history_days) if n else days
+    config.set_value("history_days", keep)
     cfg = config.load()
-    print(f"✓ Keeping {days} days of history (change it later in {config.config_file()}).")
+    first = history.foreground_days(days)
+    print(f"✓ Keeping {history.label(keep)} of history (extend it later: garmin-stats history).")
 
     # 3. Background sync first, so closing Terminal mid-import is safe
     if mac.is_mac():
@@ -137,10 +152,10 @@ def cmd_setup(args: argparse.Namespace) -> int:
         print(f"✓ Background sync on: every {cfg.sync_interval_minutes} minutes.")
 
     # 4. Slow, visible import (newest day first, so the useful part lands first)
-    print(f"→ Importing {days} days from Garmin, newest first, one request at a time.")
+    print(f"→ Importing {first} days from Garmin, newest first, one request at a time.")
     print("  You can close this window any time; the rest imports in the background.")
     with Live() as live:
-        r = sync.run(cfg, days=days, patient=True, progress=live)
+        r = sync.run(cfg, days=first, patient=True, progress=live)
     if r.get("skipped"):
         print("   A background sync is already running; it will finish the import.")
         return 0
@@ -152,6 +167,34 @@ def cmd_setup(args: argparse.Namespace) -> int:
         print("   What's saved is kept; the background sync will retry later.", file=sys.stderr)
         return 1
     print(f"✓ Imported {r['refreshed']} days and {r['activities']} workouts.")
+    if keep > first:
+        print(f"→ The rest of your {history.label(keep)} arrives in the background, newest first.")
+        _print_background(history.progress(cfg))
+    return 0
+
+
+def cmd_history(args: argparse.Namespace) -> int:
+    cfg = config.load()
+    if args.period:
+        try:
+            days = history.parse(" ".join(args.period))
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 2
+        if days < cfg.history_days and not args.delete_older:
+            print(
+                f"You're keeping {history.label(cfg.history_days)}. Going down to "
+                f"{history.label(days)} deletes the older days from this Mac at the next "
+                "sync.\nIf that's what you want, add --delete-older.",
+                file=sys.stderr,
+            )
+            return 1
+        config.set_value("history_days", days)
+        cfg = config.load()
+    print(f"Keeping {history.label(cfg.history_days)} of history.")
+    _print_background(history.progress(cfg))
+    if mac.is_mac() and not schedule.is_installed():
+        print("! The background sync is off. Turn it on with: garmin-stats schedule")
     return 0
 
 
@@ -188,6 +231,8 @@ def cmd_status(_: argparse.Namespace) -> int:
     print(f"Last sync: {s['last_sync']}")
     for t, c in s["coverage"].items():
         print(f"  {t}: {c['rows']} rows ({c['first']} → {c['last']})")
+    print(f"History: {s['history']['target']}")
+    _print_background(s["history"])
     print(f"Settings: {config.config_file()}")
     return 0 if s["signed_in"] else 1
 
@@ -228,6 +273,13 @@ def cmd_mcp(_: argparse.Namespace) -> int:
     return 0
 
 
+def _period(text: str) -> int:
+    try:
+        return history.parse(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="garmin-stats")
     p.add_argument("--version", action="version", version=f"garmin-stats {__version__}")
@@ -235,7 +287,7 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("setup")
     s.add_argument("--terminal", action="store_true")
     s.add_argument("--relogin", action="store_true")
-    s.add_argument("--days", type=int, choices=IMPORT_CHOICES, help="skip the question")
+    s.add_argument("--days", type=_period, help="skip the question (90, 2y, 5y...)")
     s.add_argument("--reimport", action="store_true", help="import again even if data exists")
     s.set_defaults(fn=cmd_setup)
     s = sub.add_parser("login")
@@ -245,6 +297,10 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--days", type=int, default=None, help="refresh the last N days")
     s.add_argument("--quiet", action="store_true")
     s.set_defaults(fn=cmd_sync)
+    s = sub.add_parser("history", help="show or extend how much history to keep (up to 5 years)")
+    s.add_argument("period", nargs="*", help="for example: 90 days, 2y, 5 years")
+    s.add_argument("--delete-older", action="store_true", help="allow keeping less than now")
+    s.set_defaults(fn=cmd_history)
     sub.add_parser("status").set_defaults(fn=cmd_status)
     s = sub.add_parser("schedule")
     s.add_argument("--off", action="store_true")

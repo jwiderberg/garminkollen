@@ -226,3 +226,57 @@ def test_long_import_fetches_older_workouts_too():
     sync.run(c, garmin=g, today=TODAY, days=60)
     spans = [a for n, *a in g.calls if n == "get_activities_by_date"]
     assert min(s for s, _ in spans) == "2026-03-22"  # 60 days back, not just 30
+
+
+class Offline(FakeGarmin):
+    def __init__(self, method):
+        super().__init__()
+        self.method = method
+
+    def _hit(self, name, *a):
+        super()._hit(name, *a)
+        if name == self.method:
+            try:
+                raise TimeoutError("read timed out")
+            except TimeoutError as e:
+                raise RuntimeError("Connection error") from e  # how garminconnect wraps it
+
+
+def test_lost_connection_never_overwrites_a_day_with_blanks():
+    c = cfg(refresh_days=1, backfill_per_run=0, detail="core")
+    sync.run(c, garmin=FakeGarmin(), today=TODAY)
+    r = sync.run(c, garmin=Offline("get_sleep_data"), today=TODAY)
+    assert not r["ok"] and "reach Garmin" in r["message"]
+    assert rows(c, "SELECT steps, sleep_score FROM daily") == [(8000, 81)]
+
+
+def test_older_days_wait_for_their_workouts():
+    c = cfg(refresh_days=1, backfill_per_run=40, history_days=60, detail="core")
+
+    class NoOldWorkouts(Offline):
+        def _hit(self, name, *a):
+            if name != self.method or a[0] < "2026-04-20":
+                super()._hit(name, *a)
+
+    r = sync.run(c, garmin=NoOldWorkouts("get_activities_by_date"), today=TODAY)
+    assert not r["ok"]
+    # recent days are saved; older ones aren't marked done without their workouts
+    assert rows(c, "SELECT min(date) FROM daily") == [("2026-04-20",)]
+    assert sync.run(c, garmin=FakeGarmin(), today=TODAY)["ok"]
+    assert rows(c, "SELECT min(date), count(*) FROM daily") == [("2026-03-22", 60)]
+
+
+def test_interrupted_workout_is_fetched_again():
+    from garmin_stats import paths
+
+    c = cfg(refresh_days=1, backfill_per_run=0, detail="full")
+
+    class Drops(FullGarmin):
+        def download_activity(self, activity_id, dl_fmt=None):
+            raise TimeoutError("gone")
+
+    assert not sync.run(c, garmin=Drops(), today=TODAY)["ok"]
+    assert rows(c, "SELECT count(*) FROM raw WHERE kind='activity_detail:99'") == [(0,)]
+    assert sync.run(c, garmin=FullGarmin(), today=TODAY)["ok"]
+    assert rows(c, "SELECT count(*) FROM raw WHERE kind='activity_detail:99'") == [(1,)]
+    assert list((paths.home() / "activities").glob("*_99.zip"))

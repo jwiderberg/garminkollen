@@ -55,6 +55,24 @@ def alert(message: str) -> None:
     )
 
 
+def choose_list(prompt: str, items: list[str], default: str) -> str:
+    """Pick one item from a list (for more options than fit on buttons)."""
+    script = (
+        f"choose from list {{{', '.join(_q(i) for i in items)}}} "
+        f'with title "Garmin Stats" with prompt {_q(prompt)} default items {{{_q(default)}}}'
+    )
+    r = subprocess.run(
+        ["osascript", "-e", "activate", "-e", script],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    picked = r.stdout.strip()
+    if r.returncode != 0 or picked not in items:  # Cancel prints "false"
+        raise Cancelled("Cancelled.")
+    return picked
+
+
 def choose(prompt: str, buttons: list[str], default: str) -> str:
     """Dialog with up to three buttons; returns the one clicked."""
     btns = ", ".join(_q(b) for b in buttons)

@@ -26,8 +26,8 @@ Works in the Claude desktop app (Cowork) and Claude Code. macOS only.
 
 3. Sign in to Garmin in the window that pops up. If Garmin emails you a code,
    enter that too.
-4. Pick how much history to import: 30, 60 or 90 days. You'll see each day
-   arrive as it's saved.
+4. Pick how much history you want, from 30 days to 5 years. You'll see each
+   day arrive as it's saved.
 5. A Finder window opens with **Garmin-Stats.zip**. In Claude: **Settings →
    Plugins**, scroll down to **Browse plugins**, then **Add** (top right) →
    **Upload plugin**. Drag the zip in and click **Upload**.
@@ -40,7 +40,14 @@ Then ask Claude *"How did I sleep last night?"*
 The import is deliberately slow, about half a minute per day (30 days takes
 roughly 15 minutes, 90 days about 40), because it fetches everything and
 hammering Garmin gets you blocked. You can close Terminal at any point;
-whatever's left carries on in the background. You don't need Python or
+whatever's left carries on in the background.
+
+Pick a year or more and you get the last 30 days straight away. The hourly sync
+fetches the rest, newest first, 14 days at a time. Five years takes five or six
+days with your Mac awake and roughly 0.5 GB of disk. See [Years of
+history](#years-of-history) for what Garmin still has.
+
+You don't need Python or
 developer tools: the installer explains each step and sets up everything itself.
 
 ## What you can ask
@@ -50,6 +57,8 @@ developer tools: the installer explains each step and sets up everything itself.
 - *Summarise my running since September.*
 - *What does Garmin say my training status is, and is my load ramping too fast?*
 - *Plot my weight and resting heart rate since January.*
+- *How does this autumn compare with the last three?*
+- *Get five years of my Garmin history.*
 
 ## How it works
 
@@ -59,10 +68,35 @@ developer tools: the installer explains each step and sets up everything itself.
   rather than pushing.
 - **Cache.** Everything lands in one SQLite file in `~/.garmin-stats-skills/`.
   Claude reads that file, so answers are instant and don't touch Garmin.
-- **Skill.** The plugin gives Claude five read-only tools (status, SQL query,
-  raw payload, sync now, sign in) and a skill that explains the data, including
+- **Skill.** The plugin gives Claude six tools (status, SQL query, raw payload,
+  sync now, keep more history, sign in). None of them can change anything in
+  Garmin. It also adds a skill that explains the data, including
   the parts that are easy to get wrong: a missing day is a gap, not a zero, and
   last night's sleep is filed under today.
+
+## Years of history
+
+Ask Claude *"get five years of my Garmin history"*, or run:
+
+```
+~/.local/bin/garmin-stats history 5y    # or 90d, 2y...
+~/.local/bin/garmin-stats history       # how far it's got
+```
+
+Interruptions are fine. If your Mac sleeps or loses its connection, the next
+sync carries on from there. Keeping less history deletes the older days from
+your Mac, so Claude can't do that, and the command makes you add
+`--delete-older`.
+
+Garmin doesn't keep everything for ever. On my account, daily totals, sleep, HRV
+and workouts go back years (as far as the watch recorded them), but
+minute-by-minute heart rate and stress were missing on most of the days I
+checked that were over three months old. Once a detail is in your cache it
+stays there for as long as you keep that day, so start early.
+
+Claude doesn't load five years into the chat. It writes a query, SQLite does the
+sums on your Mac, and only the result comes back: 60 monthly averages, say, not
+1,826 days. Results are capped, and Claude is told when one has been cut short.
 
 ## Your data
 
@@ -85,7 +119,9 @@ Garmin can change that whenever it likes. Use it for your own account.
 
 | Setting | Default | |
 |---|---|---|
-| `history_days` | your choice at install (30/60/90) | how much history to keep; raise it and older days backfill gradually |
+| `history_days` | your choice at install | how much history to keep, up to 1826 (5 years); **lowering it deletes older days from your Mac** |
+| `backfill_per_run` | `14` | older days fetched per sync; higher is faster, but more likely to get you blocked |
+| `refresh_days` | `3` | recent days fetched again on every sync, because Garmin revises them |
 | `detail` | `full` | `full` = everything Garmin keeps; `core` = sleep, HRV, daily totals, training (about 3× faster) |
 | `download_fit` | `true` | save each workout's original recording in `activities/` |
 | `request_delay_seconds` | `1.0` | minimum gap between Garmin requests (don't go lower) |
@@ -113,7 +149,7 @@ A local stdio MCP server (`garmin-stats mcp`), a launchd agent running
 there if you want it:
 
 ```
-garmin-stats status | sync [--days N] | login | schedule [--off] | plugin-zip | logout
+garmin-stats status | history [5y] | sync [--days N] | login | schedule [--off] | plugin-zip | logout
 ```
 
 ```bash

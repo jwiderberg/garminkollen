@@ -55,6 +55,7 @@ CREATE TABLE IF NOT EXISTS raw (
     date TEXT, kind TEXT, payload TEXT,
     PRIMARY KEY (date, kind)
 );
+CREATE INDEX IF NOT EXISTS raw_kind_date ON raw(kind, date);
 CREATE TABLE IF NOT EXISTS sync_log (
     started_at TEXT, finished_at TEXT, days TEXT, ok INTEGER, message TEXT
 );

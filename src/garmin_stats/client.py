@@ -25,6 +25,10 @@ class NotLoggedIn(RuntimeError):
     """No usable Garmin session on this computer."""
 
 
+class Unreachable(RuntimeError):
+    """No connection to Garmin (offline, asleep, timed out)."""
+
+
 class RateLimited(RuntimeError):
     """Garmin answered 429/427."""
 
