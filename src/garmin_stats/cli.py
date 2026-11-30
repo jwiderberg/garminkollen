@@ -1,5 +1,5 @@
 """`garmin-stats` command line. Beginners never need it: the installer runs
-`garmin-stats setup`, and Claude handles re-sign-in via garmin_connect.
+`garmin-stats setup`, and Claude or Codex handles re-sign-in via garmin_connect.
 
     garmin-stats setup             sign in, first sync, start hourly sync
     garmin-stats login [--terminal]  sign in (macOS dialogs by default)
@@ -7,9 +7,9 @@
     garmin-stats history [5y]      show or extend how much history to keep
     garmin-stats status            sign-in + cache summary
     garmin-stats schedule [--off]  start/stop the background sync
-    garmin-stats plugin-zip [--reveal]  build "Garmin-Stats.zip" for Cowork
+    garmin-stats plugin-zip [--reveal]  build "Garmin-Stats.zip" for the Claude app
     garmin-stats logout
-    garmin-stats mcp               MCP server on stdio (Claude starts this)
+    garmin-stats mcp               MCP server on stdio (Claude or Codex starts this)
 """
 
 from __future__ import annotations
@@ -125,7 +125,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     if n and not args.reimport:
         print(f"✓ You already have {n} days saved ({lo} → {hi}). Skipping the first import;")
         print("  the hourly sync keeps it fresh. (garmin-stats setup --reimport to redo it.)")
-        print("  Want more? Ask Claude for up to 5 years, or run: garmin-stats history 5y")
+        print("  Want more, up to 5 years? Ask Claude or Codex, or run: garmin-stats history 5y")
         if mac.is_mac():
             schedule.install(cfg.sync_interval_minutes)
         return 0

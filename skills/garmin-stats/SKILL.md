@@ -37,7 +37,8 @@ Call `garmin_status`:
   `~/.local/bin/garmin-stats schedule`. Don't call `garmin_sync_now`
   repeatedly to speed it up; that's how accounts get blocked.
 - **The `garmin` tools are missing or fail to start**: the helper isn't
-  installed on this Mac. Tell the user to open the Terminal app, paste this,
+  installed on this Mac, or was installed after this session started. If they
+  have just installed it, ask them to start a new session. Otherwise, tell them to open the Terminal app, paste this,
   and press Return:
   `curl -fsSL https://raw.githubusercontent.com/jwiderberg/garminkollen/main/install.sh | bash`
 

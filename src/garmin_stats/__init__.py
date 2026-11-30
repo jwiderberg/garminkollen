@@ -1,3 +1,3 @@
-"""garmin-stats-skills: your Garmin Connect data, readable by Claude."""
+"""garmin-stats-skills: your Garmin Connect data, readable by Claude and Codex."""
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"

@@ -1,4 +1,4 @@
-"""Packaging invariants that Cowork / Claude Code rely on."""
+"""Packaging invariants that Claude and Codex rely on."""
 
 import json
 import re
@@ -26,7 +26,15 @@ def test_versions_agree():
     init = re.search(
         r'__version__ = "([^"]+)"', (ROOT / "src/garmin_stats/__init__.py").read_text()
     ).group(1)
-    assert plugin == py == init
+    assert plugin == py == init == load(".codex-plugin/plugin.json")["version"]
+
+
+def test_codex_shares_the_skill_and_server():
+    codex, claude = load(".codex-plugin/plugin.json"), load(".claude-plugin/plugin.json")
+    assert codex["name"] == claude["name"]
+    assert (ROOT / codex["skills"] / "garmin-stats" / "SKILL.md").is_file()
+    assert "garmin" in load(codex["mcpServers"])["mcpServers"]
+    assert len(codex["interface"]["defaultPrompt"]) <= 3
 
 
 def test_mcp_json_points_at_installer_launcher():

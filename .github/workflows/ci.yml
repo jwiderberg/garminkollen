@@ -10,9 +10,9 @@ jobs:
       - run: uv run ruff check src tests
       - run: uv run ruff format --check src tests
       - run: uv run pytest -q
-      - name: installer smoke test (no sign-in, no Claude Code)
+      - name: installer smoke test (no sign-in, no Claude Code or Codex)
         run: |
           bash -n install.sh uninstall.sh
-          GARMIN_STATS_HOME="$RUNNER_TEMP/gs" ./install.sh --no-setup --no-claude-code
+          GARMIN_STATS_HOME="$RUNNER_TEMP/gs" ./install.sh --no-setup --no-claude-code --no-codex
           test -x "$RUNNER_TEMP/gs/run-mcp.sh"
           GARMIN_STATS_HOME="$RUNNER_TEMP/gs" "$(uv tool dir --bin)/garmin-stats" status || test $? -eq 1

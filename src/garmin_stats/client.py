@@ -1,7 +1,7 @@
 """Garmin Connect login and a tokens-only session.
 
 Login happens once (`garmin-stats login`, or the `garmin_connect` tool from
-Claude): email + password (+ MFA code). garminconnect writes a token file;
+Claude or Codex): email + password (+ MFA code). garminconnect writes a token file;
 the password is never stored. The hourly sync and everything else run
 tokens-only, and an MFA challenge there fails fast instead of hanging.
 """
@@ -18,7 +18,7 @@ from garminconnect import (
 
 from garmin_stats import paths
 
-LOGIN_HINT = 'Ask Claude to "reconnect my Garmin", or run: garmin-stats login'
+LOGIN_HINT = 'Ask Claude or Codex to "reconnect my Garmin", or run: garmin-stats login'
 
 
 class NotLoggedIn(RuntimeError):

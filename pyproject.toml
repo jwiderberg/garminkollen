@@ -1,7 +1,7 @@
 [project]
 name = "garmin-stats-skills"
-version = "0.4.0"
-description = "Read your own Garmin Connect data from Claude (Cowork / Claude Code) via a local MCP server."
+version = "0.5.0"
+description = "Read your own Garmin Connect data from Claude or Codex via a local MCP server."
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"

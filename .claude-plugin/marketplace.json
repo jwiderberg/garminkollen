@@ -1,6 +1,6 @@
 {
   "name": "garmin-stats-skills",
-  "description": "Garmin Connect data for Claude Cowork and Claude Code.",
+  "description": "Garmin Connect data for Claude and Codex.",
   "owner": {
     "name": "Jakob Widerberg",
     "url": "https://github.com/jwiderberg"
@@ -9,7 +9,7 @@
     {
       "name": "garmin-stats-skills",
       "source": "./",
-      "description": "Your Garmin data in Claude: hourly background sync to a local cache on your Mac, plus a skill for using it.",
+      "description": "Your Garmin data in Claude and Codex: hourly background sync to a local cache on your Mac, plus a skill for using it.",
       "category": "health"
     }
   ]

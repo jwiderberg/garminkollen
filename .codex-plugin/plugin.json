@@ -1,0 +1,29 @@
+{
+  "name": "garmin-stats-skills",
+  "version": "0.5.0",
+  "description": "Ask about your own Garmin data: sleep, HRV, heart rate, stress, Body Battery, workouts, training load, VO2max, weight and blood pressure. Syncs hourly to a local copy on your Mac; never changes anything in Garmin.",
+  "author": {
+    "name": "Jakob Widerberg",
+    "url": "https://github.com/jwiderberg"
+  },
+  "homepage": "https://github.com/jwiderberg/garminkollen",
+  "repository": "https://github.com/jwiderberg/garminkollen",
+  "license": "MIT",
+  "keywords": ["garmin", "health", "fitness", "sleep", "hrv", "training", "mcp"],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json",
+  "interface": {
+    "displayName": "Garmin Stats",
+    "shortDescription": "Ask about your own Garmin data",
+    "longDescription": "Answers questions about your Garmin data from a local copy on your Mac, refreshed every hour. Needs the Garmin Stats helper (macOS).",
+    "developerName": "Jakob Widerberg",
+    "category": "Health",
+    "capabilities": ["Read"],
+    "websiteURL": "https://github.com/jwiderberg/garminkollen",
+    "defaultPrompt": [
+      "How did I sleep last night?",
+      "Is my HRV trending down?",
+      "How does this month's training compare with last month's?"
+    ]
+  }
+}

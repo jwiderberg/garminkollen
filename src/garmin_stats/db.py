@@ -1,5 +1,5 @@
 """The local cache: one SQLite file, WAL mode so the hourly sync can write
-while Claude reads. Summary columns come from summarize.py; full Garmin
+while Claude or Codex reads. Summary columns come from summarize.py; full Garmin
 payloads go to `raw` when store_raw is on."""
 
 from __future__ import annotations

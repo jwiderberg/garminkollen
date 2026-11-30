@@ -91,3 +91,9 @@ def test_runaway_query_is_stopped(monkeypatch):
         server.garmin_query(
             "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n) SELECT count(*) FROM n"
         )
+
+
+def test_only_the_reading_tools_claim_to_be_read_only():
+    tools = asyncio.run(server.mcp.list_tools())
+    reads = {t.name for t in tools if t.annotations.readOnlyHint}
+    assert reads == {"garmin_status", "garmin_query", "garmin_raw"}

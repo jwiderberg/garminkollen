@@ -1,4 +1,4 @@
-"""MCP server (stdio) for Claude Cowork / Claude Code.
+"""MCP server (stdio) for Claude (the app and Claude Code) and Codex.
 
 Reads the local SQLite cache that the hourly background sync keeps fresh,
 so answers are instant and never touch Garmin's rate limits. Two tools do
@@ -17,6 +17,7 @@ from datetime import date
 from typing import Any
 
 from mcp.server.fastmcp import FastMCP
+from mcp.types import ToolAnnotations
 
 from garmin_stats import client, config, db, history, mac, paths, schedule, sync
 
@@ -31,6 +32,13 @@ _WRITE = re.compile(
 
 mcp = FastMCP("garmin-stats")
 
+# Hints Claude and Codex can use when deciding whether to ask for approval.
+READS = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
+SETTING = ToolAnnotations(
+    readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False
+)
+USES_GARMIN = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True)
+
 
 def _conn() -> sqlite3.Connection:
     cfg = config.load()
@@ -39,7 +47,7 @@ def _conn() -> sqlite3.Connection:
     return db.connect(cfg.db_path, readonly=True)
 
 
-@mcp.tool()
+@mcp.tool(annotations=READS)
 def garmin_status() -> dict[str, Any]:
     """Start here. Sign-in state, last background sync, what the cache covers,
     and the table schema for garmin_query."""
@@ -75,7 +83,7 @@ def garmin_status() -> dict[str, Any]:
     }
 
 
-@mcp.tool()
+@mcp.tool(annotations=READS)
 def garmin_query(sql: str) -> dict[str, Any]:
     """Run a read-only SQL SELECT against the local Garmin cache (SQLite).
     Tables: daily (one row per day), activities, weigh_ins, blood_pressure, raw.
@@ -117,7 +125,7 @@ def garmin_query(sql: str) -> dict[str, Any]:
     return out
 
 
-@mcp.tool()
+@mcp.tool(annotations=READS)
 def garmin_raw(day: str, kind: str) -> Any:
     """Garmin's full original payload for one day, for detail the tables don't
     hold. Day kinds: sleep, stats, hrv, training_status, readiness, heart_rate,
@@ -145,7 +153,7 @@ def garmin_raw(day: str, kind: str) -> Any:
     return json.loads(row[0])
 
 
-@mcp.tool()
+@mcp.tool(annotations=USES_GARMIN)
 def garmin_sync_now(days: int = 2) -> dict[str, Any]:
     """Fetch the latest data from Garmin right now (default: today and yesterday,
     max 31 days) instead of waiting for the hourly sync. Use when the user asks
@@ -154,7 +162,7 @@ def garmin_sync_now(days: int = 2) -> dict[str, Any]:
     return sync.run(config.load(), days=max(1, min(int(days), 31)))
 
 
-@mcp.tool()
+@mcp.tool(annotations=SETTING)
 def garmin_set_history(period: str) -> dict[str, Any]:
     """Keep more Garmin history: e.g. "1 year", "5 years" (the maximum). Only
     when the user asks. It returns at once; the hourly background sync then
@@ -167,7 +175,7 @@ def garmin_set_history(period: str) -> dict[str, Any]:
     return result
 
 
-@mcp.tool()
+@mcp.tool(annotations=USES_GARMIN)
 def garmin_connect() -> dict[str, Any]:
     """Sign in to Garmin Connect. Opens native macOS dialogs on the user's Mac
     asking for email, password and (if Garmin asks) a verification code. The
