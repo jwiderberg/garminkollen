@@ -1,7 +1,7 @@
 #!/bin/bash
 # Removes Garmin Stats: background sync, helper, Claude Code plugin, and
 # everything in ~/.garmin-stats-skills (sign-in + cached data).
-#   curl -fsSL https://raw.githubusercontent.com/jwiderberg/kroppskoll/main/uninstall.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/jwiderberg/garminkollen/main/uninstall.sh | bash
 set -uo pipefail
 APP_HOME="${GARMIN_STATS_HOME:-$HOME/.garmin-stats-skills}"
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"

@@ -21,7 +21,7 @@ Works in the Claude desktop app (Cowork) and Claude Code. macOS only.
 2. Paste this and press Return:
 
    ```
-   curl -fsSL https://raw.githubusercontent.com/jwiderberg/kroppskoll/main/install.sh | bash
+   curl -fsSL https://raw.githubusercontent.com/jwiderberg/garminkollen/main/install.sh | bash
    ```
 
 3. Sign in to Garmin in the window that pops up. If Garmin emails you a code,
@@ -98,12 +98,12 @@ Garmin can change that whenever it likes. Use it for your own account.
 To **update**, run the install line again and upload the new zip. If you'd
 rather have updates arrive on their own, add the plugin as a marketplace
 instead: **Settings → Plugins → Browse plugins → Add → Add marketplace**, and
-paste `https://github.com/jwiderberg/kroppskoll`.
+paste `https://github.com/jwiderberg/garminkollen`.
 
 To **uninstall**, run this, then remove the plugin in Claude:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/jwiderberg/kroppskoll/main/uninstall.sh | bash
+curl -fsSL https://raw.githubusercontent.com/jwiderberg/garminkollen/main/uninstall.sh | bash
 ```
 
 ## Under the hood

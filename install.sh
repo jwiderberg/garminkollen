@@ -1,13 +1,13 @@
 #!/bin/bash
 # Garmin Stats for Claude: installer for macOS.
 #
-#   curl -fsSL https://raw.githubusercontent.com/jwiderberg/kroppskoll/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/jwiderberg/garminkollen/main/install.sh | bash
 #
 # Safe to run again at any time; that's also how you update.
 # Developer options: --ref <branch|tag>, --no-setup, --no-claude-code, --yes
 set -euo pipefail
 
-REPO="${GARMIN_STATS_REPO:-jwiderberg/kroppskoll}"
+REPO="${GARMIN_STATS_REPO:-jwiderberg/garminkollen}"
 REF="main"
 DO_SETUP=1
 DO_CLAUDE_CODE=1
