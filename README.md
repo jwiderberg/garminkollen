@@ -141,9 +141,10 @@ Garmin can change that whenever it likes. Use it for your own account.
 
 ## Update, uninstall
 
-To **update**, run the install line again. That updates Claude Code
-and Codex too; start a new session afterwards. For the Claude app, upload the new zip. If you'd rather have updates arrive on their own, add the plugin as a marketplace
-instead: **Settings → Plugins → Browse plugins → Add → Add marketplace**, and
+To **update**, run the install line again. That updates Claude Code and Codex
+too; start a new session afterwards. For the Claude app, upload the new zip. If
+you'd rather have its plugin updates arrive on their own, add it as a
+marketplace instead: **Settings → Plugins → Browse plugins → Add → Add marketplace**, and
 paste `https://github.com/jwiderberg/garminkollen`.
 
 To **uninstall**, run this. If you added the plugin to the Claude app, remove it
@@ -164,8 +165,8 @@ and `.mcp.json`. To add it to Codex by hand, once the helper is installed:
 codex plugin marketplace add jwiderberg/garminkollen
 codex plugin add garmin-stats-skills@garmin-stats-skills
 ```
- The command line is
-there if you want it:
+
+The command line is there if you want it:
 
 ```
 garmin-stats status | history [5y] | sync [--days N] | login | schedule [--off] | plugin-zip | logout
