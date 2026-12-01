@@ -66,7 +66,7 @@ def _ask_days(terminal: bool) -> int:
     slow = f"about {round(hours / 24)} days with your Mac awake" if hours else "off in settings"
     prompt = (
         "How much of your Garmin history do you want?\n\n"
-        "It downloads everything Garmin still has, slowly on purpose so Garmin doesn't "
+        "It downloads everything Garmin still has, and does it slowly so Garmin doesn't "
         f"block you: 30 days ≈ {history.minutes(30, cfg)} min, "
         f"90 days ≈ {history.minutes(90, cfg)} min.\n\n"
         f"For a year or more, the last {first} days come first and the rest arrives "
@@ -124,7 +124,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     n, lo, hi = _existing_days(cfg)
     if n and not args.reimport:
         print(f"✓ You already have {n} days saved ({lo} → {hi}). Skipping the first import;")
-        print("  the hourly sync keeps it fresh. (garmin-stats setup --reimport to redo it.)")
+        print("  the hourly sync keeps it up to date. (garmin-stats setup --reimport to redo it.)")
         print("  Want more, up to 5 years? Ask Claude or Codex, or run: garmin-stats history 5y")
         if mac.is_mac():
             schedule.install(cfg.sync_interval_minutes)
@@ -145,8 +145,8 @@ def cmd_setup(args: argparse.Namespace) -> int:
     # 3. Background sync first, so closing Terminal mid-import is safe
     if mac.is_mac():
         print("→ Switching on the hourly background sync.")
-        print("  macOS will show a notice: “garmin-stats can run in the background”.")
-        print("  That's this sync, and it's expected. You can switch it off any time in")
+        print("  macOS will show a notice: \"garmin-stats can run in the background\".")
+        print("  That's this sync. You can switch it off any time in")
         print("  System Settings → General → Login Items & Extensions.")
         schedule.install(cfg.sync_interval_minutes)
         print(f"✓ Background sync on: every {cfg.sync_interval_minutes} minutes.")

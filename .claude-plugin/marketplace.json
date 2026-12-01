@@ -9,7 +9,7 @@
     {
       "name": "garmin-stats-skills",
       "source": "./",
-      "description": "Your Garmin data in Claude and Codex: hourly background sync to a local cache on your Mac, plus a skill for using it.",
+      "description": "Ask Claude or Codex about your Garmin data. Syncs hourly to a local copy on your Mac and includes a skill that explains the data.",
       "category": "health"
     }
   ]

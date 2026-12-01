@@ -3,8 +3,8 @@
 Raw Garmin responses are huge (a night of sleep is ~150 KB of epochs) and
 full of UI noise. These functions keep the numbers a person asks about,
 with units in the key names. Every tool can still return the raw payload
-with raw=true. Missing values are None — never 0 — so a day the watch
-wasn't worn reads as a gap, not as a bad day.
+with raw=true. Missing values are None (never 0), so a day the watch
+wasn't worn shows up as a gap.
 """
 
 from __future__ import annotations

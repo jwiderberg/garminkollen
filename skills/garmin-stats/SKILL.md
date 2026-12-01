@@ -1,6 +1,6 @@
 ---
 name: garmin-stats
-description: Answer questions about the user's own Garmin watch data — sleep, HRV, resting heart rate, stress, Body Battery, steps, calories, workouts, training status and load, Training Readiness, VO2max, weight, blood pressure — and trends over days, weeks or months. Use whenever the user asks how they slept, how recovered or fit they are, about a run/ride/workout, or wants a health or training summary from Garmin. Also use when they ask to connect or reconnect Garmin.
+description: Answer questions about the user's own Garmin watch data (sleep, HRV, resting heart rate, stress, Body Battery, steps, calories, workouts, training status and load, Training Readiness, VO2max, weight, blood pressure) and trends over days, weeks or months. Use whenever the user asks how they slept, how recovered or fit they are, about a run/ride/workout, or wants a health or training summary from Garmin. Also use when they ask to connect or reconnect Garmin.
 ---
 
 # Garmin stats
@@ -16,7 +16,7 @@ instant and don't contact Garmin. Nothing is ever written to Garmin.
 | `garmin_status` | **Call first** in a conversation. Sign-in state, last sync, date coverage, and every table's columns. |
 | `garmin_query(sql)` | Read-only SQLite `SELECT` over the cache. This is how you answer almost everything. |
 | `garmin_raw(day, kind)` | Garmin's full payload for one day: `sleep` (minute-level stages, HR, SpO2), `stats`, `hrv`, `training_status`, `readiness`, `activity:<id>`. Large; one at a time. |
-| `garmin_sync_now(days)` | Pull fresh data from Garmin now (default today + yesterday). Use when the question is about today and `last_sync` is over ~30 min old. |
+| `garmin_sync_now(days)` | Pull the latest data from Garmin now (default today + yesterday). Use when the question is about today and `last_sync` is over ~30 min old. |
 | `garmin_set_history(period)` | Keep more history, e.g. `"2 years"`, up to `"5 years"`. Only when the user asks. Returns at once; older days arrive in the background. |
 | `garmin_connect()` | Opens a macOS sign-in window on the user's Mac. |
 
@@ -38,8 +38,8 @@ Call `garmin_status`:
   repeatedly to speed it up; that's how accounts get blocked.
 - **The `garmin` tools are missing or fail to start**: the helper isn't
   installed on this Mac, or was installed after this session started. If they
-  have just installed it, ask them to start a new session. Otherwise, tell them to open the Terminal app, paste this,
-  and press Return:
+  have just installed it, ask them to start a new session. Otherwise, tell them
+  to open the Terminal app, paste this and press Return:
   `curl -fsSL https://raw.githubusercontent.com/jwiderberg/garminkollen/main/install.sh | bash`
 
 ## Tables (SQLite, dates are `YYYY-MM-DD` local)

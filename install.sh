@@ -42,7 +42,7 @@ ok()   { printf '   %s✓%s %s\n' "$G" "$N" "$*"; }
 warn() { printf '   %s!%s %s\n' "$Y" "$N" "$*"; }
 fail() {
     printf '\n   %s✗ %s%s\n' "$R" "$*" "$N" >&2
-    printf '   Nothing was changed that could break anything. Run the installer again to retry.\n' >&2
+    printf '   You can run the installer again to retry.\n' >&2
     exit 1
 }
 trap 'printf "\n"; warn "Installer stopped. Run it again any time to pick up where it left off."; exit 130' INT
@@ -72,9 +72,10 @@ Here's what will happen:
   5. Add it to Claude Code and Codex, if you have them, and create the
      plugin file for the Claude app
 
-Everything stays on this Mac. Your Garmin password is never saved.
-macOS will tell you "garmin-stats can run in the background": that's the
-hourly sync, and it's expected.
+Your Garmin data is saved on this Mac and your password is never saved. When you
+ask a question, the question and the results go to Anthropic (Claude) or OpenAI
+(Codex). macOS will tell you that "garmin-stats can run in the background", which
+is the hourly sync.
 EOF
 
 if [ "$INTERACTIVE" = 1 ] && [ "$ASSUME_YES" = 0 ]; then
@@ -89,7 +90,7 @@ if command -v uv >/dev/null 2>&1; then
     ok "uv already installed ($(uv --version | awk '{print $2}'))"
 else
     say "Downloading uv, the tool that installs and runs the helper…"
-    note "(from astral.sh; it lives in ~/.local/bin and doesn't touch the rest of your Mac)"
+    note "(from astral.sh, installed in ~/.local/bin)"
     curl -LsSf https://astral.sh/uv/install.sh | env UV_NO_MODIFY_PATH=1 sh >/dev/null 2>&1 \
         || fail "Couldn't download uv. Check your internet connection."
     ok "uv installed"
@@ -135,7 +136,7 @@ fi
 step "Step 5 of 5 · Adding it to Claude and Codex"
 CLAUDE_CODE_OK=0; CODEX_OK=0
 if [ "$DO_CLAUDE_CODE" = 1 ] && command -v claude >/dev/null 2>&1; then
-    say "Claude Code found; adding the plugin there too…"
+    say "Adding the plugin to Claude Code…"
     MP="${SRC:-$REPO}"
     claude plugin marketplace list 2>/dev/null | grep -q garmin-stats-skills \
         && claude plugin marketplace update garmin-stats-skills >/dev/null 2>&1 \
@@ -149,7 +150,7 @@ if [ "$DO_CLAUDE_CODE" = 1 ] && command -v claude >/dev/null 2>&1; then
     fi
 fi
 if [ "$DO_CODEX" = 1 ] && command -v codex >/dev/null 2>&1; then
-    say "Codex found; adding the plugin there too…"
+    say "Adding the plugin to Codex…"
     # Already there? Refresh it. (A local folder has nothing to refresh.)
     codex plugin marketplace add "${SRC:-$REPO}" </dev/null >/dev/null 2>&1 || true
     codex plugin marketplace upgrade garmin-stats-skills </dev/null >/dev/null 2>&1 || true
@@ -197,9 +198,9 @@ if [ "$CLAUDE_APP" = 1 ]; then
    3. Click ${B}Add${N} (top right), then ${B}Upload plugin${N}
    4. Drag in ${B}Garmin-Stats.zip${N} and click ${B}Upload${N}
       (it's in $APP_HOME; a Finder window shows it)
-   5. Claude warns: ${B}"This plugin includes local MCP servers"${N}. That's
-      expected: "garmin" is the helper you just installed, reading your data
-      on this Mac. Click ${B}Continue${N}.
+   5. Claude warns: ${B}"This plugin includes local MCP servers"${N}. The server
+      is the helper you just installed, which reads your data on this Mac,
+      so click ${B}Continue${N}.
 EOF
 fi
 if [ "$SIGNED_IN" = 1 ]; then
@@ -208,7 +209,7 @@ fi
 echo
 if [ "$SYNCING" = 1 ]; then
     say "• Every hour your Mac fetches new Garmin data in the background."
-    say "• If Garmin signs you out, you'll get a notification; ask Claude or Codex to reconnect."
+    say "• If Garmin signs you out you'll get a notification. Ask Claude or Codex to reconnect."
 else
     say "• The hourly background sync switches on after you sign in."
 fi
@@ -226,8 +227,8 @@ One last step, in the Claude app:
   3. Add (top right) → Upload plugin
   4. Drag in Garmin-Stats.zip → Upload
      (the Finder window behind this one is showing it)
-  5. Claude warns the plugin runs a local MCP server. That's expected
-     (it's the helper you just installed). Click Continue.
+  5. Claude warns you that the plugin runs a local MCP server. It's the
+     helper you just installed, so click Continue.
 
 Then ask Claude: How did I sleep last night?"
 else

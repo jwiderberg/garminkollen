@@ -38,7 +38,7 @@ request_delay_seconds = 1.0
 # Turn off to keep only the summary tables.
 store_raw = true
 
-# "full": everything Garmin keeps — all-day heart rate, stress, Body Battery,
+# "full": everything Garmin keeps: all-day heart rate, stress, Body Battery,
 #   SpO2, respiration, steps, hydration, menstrual, workout detail + laps +
 #   weather, race predictions, records... (17 requests per day, ~30 s/day)
 # "core": sleep, HRV, daily totals, training status, readiness (5 per day, ~8 s)

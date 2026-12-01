@@ -1,7 +1,7 @@
 {
   "name": "garmin-stats-skills",
   "version": "0.5.1",
-  "description": "Ask about your own Garmin data: sleep, HRV, heart rate, stress, Body Battery, workouts, training load, VO2max, weight and blood pressure. Syncs hourly to a local copy on your Mac; never changes anything in Garmin.",
+  "description": "Ask about your own Garmin data: sleep, HRV, heart rate, stress, Body Battery, workouts, training load, VO2max, weight and blood pressure. Syncs hourly to a local copy on your Mac and never changes anything in Garmin.",
   "author": {
     "name": "Jakob Widerberg",
     "url": "https://github.com/jwiderberg"

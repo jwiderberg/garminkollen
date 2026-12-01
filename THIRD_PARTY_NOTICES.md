@@ -1,7 +1,7 @@
 # Third-party notices
 
-Garmin Stats for Claude is MIT licensed (see LICENSE). It builds on the open-source
-projects below. Each keeps its own licence; their licence texts ship inside the
+Garmin Stats for Claude and Codex is MIT licensed (see LICENSE). It builds on the open-source
+projects below. Each keeps its own licence, and the licence texts are in the
 installed packages. This list is generated from the runtime dependencies of v0.3.3.
 
 ## Tools used by the installer (not bundled)
