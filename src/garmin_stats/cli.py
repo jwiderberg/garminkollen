@@ -145,7 +145,7 @@ def cmd_setup(args: argparse.Namespace) -> int:
     # 3. Background sync first, so closing Terminal mid-import is safe
     if mac.is_mac():
         print("→ Switching on the hourly background sync.")
-        print("  macOS will show a notice: \"garmin-stats can run in the background\".")
+        print('  macOS will show a notice: "garmin-stats can run in the background".')
         print("  That's this sync. You can switch it off any time in")
         print("  System Settings → General → Login Items & Extensions.")
         schedule.install(cfg.sync_interval_minutes)
